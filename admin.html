@@ -95,7 +95,7 @@
     <div class="stat"><div class="l">Игроков</div><div class="v" id="s-count">0</div></div>
     <div class="stat"><div class="l">Ставок на год / на 31.12</div><div class="v" id="s-split">—</div></div>
     <div class="stat"><div class="l">Медиана года, млрд ₽</div><div class="v" id="s-med-year">—</div></div>
-    <div class="stat"><div class="l">Медиана 31.12, млрд ₽</div><div class="v" id="s-med-day">—</div></div>
+    <div class="stat"><div class="l">Медиана 31.12, млн ₽</div><div class="v" id="s-med-day">—</div></div>
   </div>
 
   <section class="card">
@@ -107,7 +107,7 @@
       </div>
       <div>
         <label for="dayf">GMV за 31 декабря</label>
-        <div class="money"><input id="dayf" inputmode="decimal" placeholder="0,00"><span>млрд ₽</span></div>
+        <div class="money"><input id="dayf" inputmode="decimal" placeholder="00,0"><span>млн ₽</span></div>
       </div>
       <button class="primary" type="submit">Сохранить и определить победителей</button>
       <button type="button" class="link" id="clear-final">Сбросить итоги</button>
@@ -122,7 +122,7 @@
   <section class="card">
     <h2>Все ставки <span class="muted" style="font-weight:400">(новые сверху, имя можно исправить)</span></h2>
     <table>
-      <thead><tr><th>Имя</th><th class="num">Год, млрд ₽</th><th class="num">31.12, млрд ₽</th><th class="num hide-sm">Когда</th><th></th></tr></thead>
+      <thead><tr><th>Имя</th><th class="num">Год, млрд ₽</th><th class="num">31.12, млн ₽</th><th class="num hide-sm">Когда</th><th></th></tr></thead>
       <tbody id="tbody"></tbody>
     </table>
     <p class="muted" id="empty" hidden>Пока нет ни одной ставки.</p>
@@ -261,11 +261,11 @@ window.GMV_CONFIG = {
   const $ = id => document.getElementById(id);
   let bets = [], game = { day_gmv: null, final_gmv: null };
   const NOMS = [
-    { key: 'amount', fact: 'final_gmv', title: 'Итоговый GMV за 2026 год', short: 'Год' },
-    { key: 'day_amount', fact: 'day_gmv', title: 'GMV за 31 декабря', short: '31.12' },
+    { key: 'amount', fact: 'final_gmv', title: 'Итоговый GMV за 2026 год', short: 'Год', unit: 'млрд ₽', dec: 2 },
+    { key: 'day_amount', fact: 'day_gmv', title: 'GMV за 31 декабря', short: '31.12', unit: 'млн ₽', dec: 1 },
   ];
 
-  const fmt = v => v == null ? '—' : Number(v).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
   const toNum = s => { const t = String(s).trim().replace(/\s/g, '').replace(',', '.'); return t === '' ? null : Number(t); };
   const time = iso => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' });
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -290,7 +290,7 @@ window.GMV_CONFIG = {
     $('s-count').textContent = bets.length;
     $('s-split').textContent = ys.length + ' / ' + ds.length;
     $('s-med-year').textContent = fmt(median(ys));
-    $('s-med-day').textContent = fmt(median(ds));
+    $('s-med-day').textContent = fmt(median(ds), 1);
   }
 
   function renderResults() {
@@ -303,11 +303,11 @@ window.GMV_CONFIG = {
       const card = el('section', 'card winner');
       card.append(el('div', 'medal', '🏆'));
       const body = el('div');
-      body.append(el('div', 'tag', nom.title + ' · факт ' + fmt(f) + ' млрд ₽'));
+      body.append(el('div', 'tag', nom.title + ' · факт ' + fmt(f, nom.dec) + ' ' + nom.unit));
       if (rows.length) {
         const w = rows[0];
         body.append(el('div', 'n', w.name));
-        let d = 'Ставка ' + fmt(w.bet) + ' млрд ₽, отклонение ' + fmt(w.diff) + ' млрд ₽.';
+        let d = 'Ставка ' + fmt(w.bet, nom.dec) + ' ' + nom.unit + ', отклонение ' + fmt(w.diff, nom.dec) + ' ' + nom.unit + '.';
         const ties = rows.filter(r => Math.round(r.diff * 100) === Math.round(w.diff * 100)).length - 1;
         if (ties > 0) d += ' Такое же отклонение ещё у ' + ties + ' чел., победил тот, кто поставил раньше.';
         body.append(el('div', 'd', d));
@@ -315,7 +315,7 @@ window.GMV_CONFIG = {
       card.querySelector('.medal').setAttribute('aria-hidden', 'true');
       card.append(body); W.append(card);
       // таблица рейтинга
-      const sec = el('section', 'card'); sec.append(el('h2', null, 'Рейтинг: ' + nom.title));
+      const sec = el('section', 'card'); sec.append(el('h2', null, 'Рейтинг: ' + nom.title + ', ' + nom.unit));
       const t = el('table'); const hr = el('tr');
       ['Место', 'Имя', 'Ставка', 'Отклонение', '%'].forEach((h, i) => hr.append(el('th', i >= 2 ? 'num' : null, h)));
       const th = el('thead'); th.append(hr); t.append(th);
@@ -323,8 +323,8 @@ window.GMV_CONFIG = {
       rows.forEach((r, i) => {
         const tr = el('tr', i === 0 ? 'win' : null);
         const sign = r.bet > f ? '+' : r.bet < f ? '−' : '';
-        tr.append(el('td', 'place', String(i + 1)), el('td', null, r.name), el('td', 'num', fmt(r.bet)),
-          el('td', 'num', sign + fmt(r.diff)),
+        tr.append(el('td', 'place', String(i + 1)), el('td', null, r.name), el('td', 'num', fmt(r.bet, nom.dec)),
+          el('td', 'num', sign + fmt(r.diff, nom.dec)),
           el('td', 'num', (r.diff / f * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'));
         tb.append(tr);
       });
@@ -347,7 +347,7 @@ window.GMV_CONFIG = {
         catch (err) { inp.value = b.name; alert('Не сохранилось: ' + err.message); }
       });
       nameTd.append(inp); tr.append(nameTd);
-      tr.append(el('td', 'num', fmt(b.amount)), el('td', 'num', fmt(b.day_amount)), el('td', 'num hide-sm', time(b.created_at)));
+      tr.append(el('td', 'num', fmt(b.amount)), el('td', 'num', fmt(b.day_amount, 1)), el('td', 'num hide-sm', time(b.created_at)));
       const act = el('td', 'num'); const del = el('button', 'link danger', 'Удалить');
       let armed = false;
       del.addEventListener('click', async () => {
@@ -364,7 +364,7 @@ window.GMV_CONFIG = {
     try {
       [bets, game] = await Promise.all([D.listBets(), D.getGame()]);
       $('final').value = game.final_gmv == null ? '' : fmt(game.final_gmv).replace(/\s/g, '');
-      $('dayf').value = game.day_gmv == null ? '' : fmt(game.day_gmv).replace(/\s/g, '');
+      $('dayf').value = game.day_gmv == null ? '' : fmt(game.day_gmv, 1).replace(/\s/g, '');
       render();
     } catch (err) { alert('Не удалось загрузить данные: ' + err.message); }
   }
@@ -388,11 +388,11 @@ window.GMV_CONFIG = {
   $('csv').addEventListener('click', () => {
     const esc = s => '"' + String(s).replace(/"/g, '""') + '"';
     const place = {}; NOMS.forEach(n => { const r = ranking(n); place[n.key] = {}; if (r) r.forEach((x, i) => place[n.key][x.id] = { p: i + 1, d: x.diff }); });
-    const lines = [['Имя', 'Ставка на год', 'Место (год)', 'Отклонение (год)', 'Ставка на 31.12', 'Место (31.12)', 'Отклонение (31.12)', 'Время (МСК)'].join(';')];
+    const lines = [['Имя', 'Ставка на год, млрд', 'Место (год)', 'Отклонение (год), млрд', 'Ставка на 31.12, млн', 'Место (31.12)', 'Отклонение (31.12), млн', 'Время (МСК)'].join(';')];
     bets.forEach(b => {
       const py = place.amount[b.id], pd = place.day_amount[b.id];
       lines.push([esc(b.name), b.amount == null ? '' : fmt(b.amount), py ? py.p : '', py ? fmt(py.d) : '',
-        b.day_amount == null ? '' : fmt(b.day_amount), pd ? pd.p : '', pd ? fmt(pd.d) : '', time(b.created_at)].join(';'));
+        b.day_amount == null ? '' : fmt(b.day_amount, 1), pd ? pd.p : '', pd ? fmt(pd.d, 1) : '', time(b.created_at)].join(';'));
     });
     const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gmv-bets.csv'; a.click();
@@ -403,7 +403,7 @@ window.GMV_CONFIG = {
     const now = Date.now();
     const demo = names.map((n, i) => ({ id: 'seed' + i + now, name: n,
       amount: i % 3 === 2 ? null : Math.round((280 + Math.random() * 70) * 100) / 100,
-      day_amount: i === 3 ? null : Math.round((0.8 + Math.random() * 0.6) * 100) / 100,
+      day_amount: i === 3 ? null : Math.round((70 + Math.random() * 25) * 10) / 10,
       device_id: 'seed' + i, created_at: new Date(now - (names.length - i) * 3600e3).toISOString() }));
     localStorage.setItem('gmv_demo_bets', JSON.stringify(JSON.parse(localStorage.getItem('gmv_demo_bets') || '[]').concat(demo)));
     load();
