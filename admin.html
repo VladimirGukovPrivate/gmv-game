@@ -56,6 +56,10 @@
   .login button { width: 100%; }
   .banner { background: var(--accent-soft); color: var(--accent-dark); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; }
   .toolbar { display: flex; gap: 8px; }
+  .winners, .rankings { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .winners .card { margin-bottom: 0; } .winners { margin-bottom: 16px; }
+  .winner .tag { font-size: 12px; font-weight: 600; color: #6b5a1f; }
+  .rankings .card { margin-bottom: 16px; }
   [hidden] { display: none !important; }
   @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hide-sm { display: none; } }
 </style>
@@ -88,42 +92,37 @@
   <div class="banner" id="demo" hidden>Демо-режим: ключи Supabase не заданы, данные хранятся только в этом браузере. <button class="link" id="seed">Добавить тестовые ставки</button></div>
 
   <div class="stats">
-    <div class="stat"><div class="l">Ставок</div><div class="v" id="s-count">0</div></div>
-    <div class="stat"><div class="l">Медиана, млрд ₽</div><div class="v" id="s-median">—</div></div>
-    <div class="stat"><div class="l">Минимум, млрд ₽</div><div class="v" id="s-min">—</div></div>
-    <div class="stat"><div class="l">Максимум, млрд ₽</div><div class="v" id="s-max">—</div></div>
+    <div class="stat"><div class="l">Игроков</div><div class="v" id="s-count">0</div></div>
+    <div class="stat"><div class="l">Ставок на год / на 31.12</div><div class="v" id="s-split">—</div></div>
+    <div class="stat"><div class="l">Медиана года, млрд ₽</div><div class="v" id="s-med-year">—</div></div>
+    <div class="stat"><div class="l">Медиана 31.12, млрд ₽</div><div class="v" id="s-med-day">—</div></div>
   </div>
 
   <section class="card">
-    <h2>Итоги года</h2>
+    <h2>Итоги</h2>
     <form class="row" id="final-form">
       <div>
-        <label for="dec">GMV за декабрь</label>
-        <div class="money"><input id="dec" inputmode="decimal" placeholder="00,00"><span>млрд ₽</span></div>
-      </div>
-      <div>
-        <label for="final">Итоговый GMV за год</label>
+        <label for="final">Итоговый GMV за 2026 год</label>
         <div class="money"><input id="final" inputmode="decimal" placeholder="000,00"><span>млрд ₽</span></div>
       </div>
-      <button class="primary" type="submit">Сохранить и определить победителя</button>
-      <button type="button" class="link" id="clear-final">Сбросить итог</button>
+      <div>
+        <label for="dayf">GMV за 31 декабря</label>
+        <div class="money"><input id="dayf" inputmode="decimal" placeholder="0,00"><span>млрд ₽</span></div>
+      </div>
+      <button class="primary" type="submit">Сохранить и определить победителей</button>
+      <button type="button" class="link" id="clear-final">Сбросить итоги</button>
       <span id="final-msg" class="muted"></span>
     </form>
+    <p class="muted" style="margin:10px 0 0">Можно заполнить одно поле: победитель появится только в этой номинации.</p>
   </section>
 
-  <section class="card winner" id="winner" hidden>
-    <div class="medal" aria-hidden="true">🏆</div>
-    <div>
-      <div class="muted" style="color:#6b5a1f">Победитель</div>
-      <div class="n" id="w-name"></div>
-      <div class="d" id="w-detail"></div>
-    </div>
-  </section>
+  <div class="winners" id="winners"></div>
+  <div class="rankings" id="rankings"></div>
 
   <section class="card">
-    <h2 id="table-title">Ставки</h2>
+    <h2>Все ставки <span class="muted" style="font-weight:400">(новые сверху, имя можно исправить)</span></h2>
     <table>
-      <thead><tr id="thead"></tr></thead>
+      <thead><tr><th>Имя</th><th class="num">Год, млрд ₽</th><th class="num">31.12, млрд ₽</th><th class="num hide-sm">Когда</th><th></th></tr></thead>
       <tbody id="tbody"></tbody>
     </table>
     <p class="muted" id="empty" hidden>Пока нет ни одной ставки.</p>
@@ -139,7 +138,7 @@ window.GMV_CONFIG = {
 
   YEAR: 2026,
   // До какого момента принимаются ставки (то же время стоит в setup.sql).
-  BETS_CLOSE_AT: '2026-12-31T23:59:59+03:00',
+  BETS_CLOSE_AT: '2026-12-15T23:59:59+03:00',
   // Когда объявим победителя — только для текста на странице.
   RESULTS_TEXT: 'в первую неделю января',
 };
@@ -180,17 +179,17 @@ window.GMV_CONFIG = {
   window.GMV_DATA = {
     DEMO,
 
-    async placeBet({ name, amount, deviceId }) {
+    async placeBet({ name, amount, dayAmount, deviceId }) {
       if (new Date() > new Date(C.BETS_CLOSE_AT)) throw new Error('closed');
       if (DEMO) {
         const bets = read(K_BETS, []);
         if (bets.some(b => b.device_id === deviceId)) throw new Error('duplicate');
-        bets.push({ id: uid(), name, amount, device_id: deviceId, created_at: new Date().toISOString() });
+        bets.push({ id: uid(), name, amount, day_amount: dayAmount, device_id: deviceId, created_at: new Date().toISOString() });
         write(K_BETS, bets);
         return;
       }
       const c = await loadSupabase();
-      const { error } = await c.from('gmv_bets').insert({ name, amount, device_id: deviceId });
+      const { error } = await c.from('gmv_bets').insert({ name, amount, day_amount: dayAmount, device_id: deviceId });
       if (error) {
         if (error.code === '23505') throw new Error('duplicate');
         if (error.code === '42501') throw new Error('closed');
@@ -240,17 +239,17 @@ window.GMV_CONFIG = {
       if (error) fail(error);
     },
     async getGame() {
-      if (DEMO) return read(K_GAME, { december_gmv: null, final_gmv: null });
+      if (DEMO) return read(K_GAME, { day_gmv: null, final_gmv: null });
       const c = await loadSupabase();
       const { data, error } = await c.from('gmv_game').select('*').eq('id', 1).maybeSingle();
       if (error) fail(error);
-      return data || { december_gmv: null, final_gmv: null };
+      return data || { day_gmv: null, final_gmv: null };
     },
-    async saveGame({ december_gmv, final_gmv }) {
-      if (DEMO) { write(K_GAME, { december_gmv, final_gmv }); return; }
+    async saveGame({ day_gmv, final_gmv }) {
+      if (DEMO) { write(K_GAME, { day_gmv, final_gmv }); return; }
       const c = await loadSupabase();
       const { error } = await c.from('gmv_game')
-        .update({ december_gmv, final_gmv, updated_at: new Date().toISOString() }).eq('id', 1);
+        .update({ day_gmv, final_gmv, updated_at: new Date().toISOString() }).eq('id', 1);
       if (error) fail(error);
     },
   };
@@ -260,128 +259,141 @@ window.GMV_CONFIG = {
 (function () {
   const C = window.GMV_CONFIG, D = window.GMV_DATA;
   const $ = id => document.getElementById(id);
-  let bets = [], game = { december_gmv: null, final_gmv: null };
+  let bets = [], game = { day_gmv: null, final_gmv: null };
+  const NOMS = [
+    { key: 'amount', fact: 'final_gmv', title: 'Итоговый GMV за 2026 год', short: 'Год' },
+    { key: 'day_amount', fact: 'day_gmv', title: 'GMV за 31 декабря', short: '31.12' },
+  ];
 
   const fmt = v => v == null ? '—' : Number(v).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const toNum = s => { const t = String(s).trim().replace(/\s/g, '').replace(',', '.'); return t === '' ? null : Number(t); };
   const time = iso => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' });
-  const td = (text, cls) => { const el = document.createElement('td'); if (cls) el.className = cls; el.textContent = text; return el; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const median = xs => { if (!xs.length) return null; xs = [...xs].sort((a, b) => a - b); const m = xs.length >> 1; return xs.length % 2 ? xs[m] : (xs[m - 1] + xs[m]) / 2; };
 
   $('title').textContent = 'Угадай GMV ' + C.YEAR + ' · админка';
   $('subtitle').textContent = 'Ставки до ' + new Date(C.BETS_CLOSE_AT).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }) + ' МСК';
   if (D.DEMO) { $('demo').hidden = false; $('logout').hidden = true; }
 
-  function ranked() {
-    const f = game.final_gmv == null ? null : Number(game.final_gmv);
-    const rows = bets.map(b => ({ ...b, amount: Number(b.amount), diff: f == null ? null : Math.abs(Number(b.amount) - f) }));
-    if (f == null) return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-    // ближе к итогу — выше; при равенстве (до копейки) выше тот, кто поставил раньше
-    return rows.sort((a, b) => (Math.round(a.diff * 100) - Math.round(b.diff * 100)) || (new Date(a.created_at) - new Date(b.created_at)));
+  // Рейтинг номинации: ближе к факту — выше; при равенстве до копейки — кто поставил раньше.
+  function ranking(nom) {
+    const f = game[nom.fact] == null ? null : Number(game[nom.fact]);
+    if (f == null) return null;
+    return bets.filter(b => b[nom.key] != null)
+      .map(b => ({ ...b, bet: Number(b[nom.key]), diff: Math.abs(Number(b[nom.key]) - f) }))
+      .sort((a, b) => (Math.round(a.diff * 100) - Math.round(b.diff * 100)) || (new Date(a.created_at) - new Date(b.created_at)));
   }
 
   function renderStats() {
-    const xs = bets.map(b => Number(b.amount)).sort((a, b) => a - b);
-    $('s-count').textContent = xs.length;
-    if (!xs.length) { ['s-median', 's-min', 's-max'].forEach(id => $(id).textContent = '—'); return; }
-    const m = xs.length % 2 ? xs[(xs.length - 1) / 2] : (xs[xs.length / 2 - 1] + xs[xs.length / 2]) / 2;
-    $('s-median').textContent = fmt(m); $('s-min').textContent = fmt(xs[0]); $('s-max').textContent = fmt(xs[xs.length - 1]);
+    const ys = bets.filter(b => b.amount != null).map(b => Number(b.amount));
+    const ds = bets.filter(b => b.day_amount != null).map(b => Number(b.day_amount));
+    $('s-count').textContent = bets.length;
+    $('s-split').textContent = ys.length + ' / ' + ds.length;
+    $('s-med-year').textContent = fmt(median(ys));
+    $('s-med-day').textContent = fmt(median(ds));
   }
 
-  function render() {
-    renderStats();
-    const hasFinal = game.final_gmv != null;
-    const rows = ranked();
-    const head = hasFinal
-      ? ['Место', 'Имя', 'Ставка, млрд ₽', 'Отклонение, млрд ₽', 'Отклонение, %', 'Когда', '']
-      : ['Имя', 'Ставка, млрд ₽', 'Когда', ''];
-    const thead = $('thead'); thead.replaceChildren();
-    head.forEach((h, i) => { const th = document.createElement('th'); th.textContent = h;
-      if (/млрд|%/.test(h)) th.className = 'num'; if (h === 'Когда') th.classList.add('hide-sm'); thead.appendChild(th); });
-    $('table-title').textContent = hasFinal ? 'Рейтинг' : 'Ставки (новые сверху)';
+  function renderResults() {
+    const W = $('winners'), R = $('rankings'); W.replaceChildren(); R.replaceChildren();
+    NOMS.forEach(nom => {
+      const rows = ranking(nom);
+      if (!rows) return;
+      const f = Number(game[nom.fact]);
+      // карточка победителя
+      const card = el('section', 'card winner');
+      card.append(el('div', 'medal', '🏆'));
+      const body = el('div');
+      body.append(el('div', 'tag', nom.title + ' · факт ' + fmt(f) + ' млрд ₽'));
+      if (rows.length) {
+        const w = rows[0];
+        body.append(el('div', 'n', w.name));
+        let d = 'Ставка ' + fmt(w.bet) + ' млрд ₽, отклонение ' + fmt(w.diff) + ' млрд ₽.';
+        const ties = rows.filter(r => Math.round(r.diff * 100) === Math.round(w.diff * 100)).length - 1;
+        if (ties > 0) d += ' Такое же отклонение ещё у ' + ties + ' чел., победил тот, кто поставил раньше.';
+        body.append(el('div', 'd', d));
+      } else body.append(el('div', 'd', 'В этой номинации нет ставок.'));
+      card.querySelector('.medal').setAttribute('aria-hidden', 'true');
+      card.append(body); W.append(card);
+      // таблица рейтинга
+      const sec = el('section', 'card'); sec.append(el('h2', null, 'Рейтинг: ' + nom.title));
+      const t = el('table'); const hr = el('tr');
+      ['Место', 'Имя', 'Ставка', 'Отклонение', '%'].forEach((h, i) => hr.append(el('th', i >= 2 ? 'num' : null, h)));
+      const th = el('thead'); th.append(hr); t.append(th);
+      const tb = el('tbody');
+      rows.forEach((r, i) => {
+        const tr = el('tr', i === 0 ? 'win' : null);
+        const sign = r.bet > f ? '+' : r.bet < f ? '−' : '';
+        tr.append(el('td', 'place', String(i + 1)), el('td', null, r.name), el('td', 'num', fmt(r.bet)),
+          el('td', 'num', sign + fmt(r.diff)),
+          el('td', 'num', (r.diff / f * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'));
+        tb.append(tr);
+      });
+      t.append(tb); sec.append(t); R.append(sec);
+    });
+  }
 
+  function renderTable() {
     const tbody = $('tbody'); tbody.replaceChildren();
-    $('empty').hidden = rows.length > 0;
-    rows.forEach((b, i) => {
-      const tr = document.createElement('tr');
-      if (hasFinal && i === 0) tr.className = 'win';
-      if (hasFinal) tr.appendChild(td(String(i + 1), 'place'));
-
-      const nameTd = document.createElement('td');
-      const inp = document.createElement('input');
-      inp.className = 'name-input'; inp.value = b.name; inp.maxLength = 60; inp.setAttribute('aria-label', 'Имя');
+    $('empty').hidden = bets.length > 0;
+    [...bets].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).forEach(b => {
+      const tr = el('tr');
+      const nameTd = el('td');
+      const inp = el('input', 'name-input'); inp.value = b.name; inp.maxLength = 60; inp.setAttribute('aria-label', 'Имя');
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = b.name; inp.blur(); } });
       inp.addEventListener('change', async () => {
         const v = inp.value.trim().replace(/\s+/g, ' ');
-        if (!v) { inp.value = b.name; return; }
-        try { await D.updateName(b.id, v); const src = bets.find(x => x.id === b.id); if (src) src.name = v; b.name = v;
-          inp.style.borderColor = 'var(--ok)'; setTimeout(() => inp.style.borderColor = '', 900); if (hasFinal && i === 0) renderWinner(); }
+        if (v.length < 2) { inp.value = b.name; return; }
+        try { await D.updateName(b.id, v); b.name = v; inp.style.borderColor = 'var(--ok)'; setTimeout(() => inp.style.borderColor = '', 900); renderResults(); }
         catch (err) { inp.value = b.name; alert('Не сохранилось: ' + err.message); }
       });
-      nameTd.appendChild(inp); tr.appendChild(nameTd);
-
-      tr.appendChild(td(fmt(b.amount), 'num'));
-      if (hasFinal) {
-        const sign = b.amount > game.final_gmv ? '+' : b.amount < game.final_gmv ? '−' : '';
-        tr.appendChild(td(sign + fmt(b.diff), 'num'));
-        tr.appendChild(td((b.diff / game.final_gmv * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%', 'num'));
-      }
-      tr.appendChild(td(time(b.created_at), 'num hide-sm'));
-
-      const act = document.createElement('td'); act.className = 'num';
-      const del = document.createElement('button'); del.className = 'link danger'; del.textContent = 'Удалить';
+      nameTd.append(inp); tr.append(nameTd);
+      tr.append(el('td', 'num', fmt(b.amount)), el('td', 'num', fmt(b.day_amount)), el('td', 'num hide-sm', time(b.created_at)));
+      const act = el('td', 'num'); const del = el('button', 'link danger', 'Удалить');
       let armed = false;
       del.addEventListener('click', async () => {
         if (!armed) { armed = true; del.textContent = 'Точно удалить?'; setTimeout(() => { armed = false; del.textContent = 'Удалить'; }, 3000); return; }
         try { await D.deleteBet(b.id); bets = bets.filter(x => x.id !== b.id); render(); } catch (err) { alert('Не удалилось: ' + err.message); }
       });
-      act.appendChild(del); tr.appendChild(act);
-      tbody.appendChild(tr);
+      act.append(del); tr.append(act); tbody.append(tr);
     });
-    renderWinner();
   }
 
-  function renderWinner() {
-    const rows = ranked();
-    if (game.final_gmv == null || !rows.length) { $('winner').hidden = true; return; }
-    const w = rows[0];
-    $('winner').hidden = false;
-    $('w-name').textContent = w.name;
-    let d = 'Ставка ' + fmt(w.amount) + ' млрд ₽ при итоге ' + fmt(game.final_gmv) + ' млрд ₽. Отклонение ' + fmt(w.diff) + ' млрд ₽.';
-    const ties = rows.filter(r => Math.round(r.diff * 100) === Math.round(w.diff * 100)).length - 1;
-    if (ties > 0) d += ' Такое же отклонение ещё у ' + ties + ' чел., победил тот, кто поставил раньше.';
-    $('w-detail').textContent = d;
-  }
+  function render() { renderStats(); renderResults(); renderTable(); }
 
   async function load() {
     try {
       [bets, game] = await Promise.all([D.listBets(), D.getGame()]);
-      $('dec').value = game.december_gmv == null ? '' : fmt(game.december_gmv).replace(/\s/g, '');
       $('final').value = game.final_gmv == null ? '' : fmt(game.final_gmv).replace(/\s/g, '');
+      $('dayf').value = game.day_gmv == null ? '' : fmt(game.day_gmv).replace(/\s/g, '');
       render();
     } catch (err) { alert('Не удалось загрузить данные: ' + err.message); }
   }
 
   $('final-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const dec = toNum($('dec').value), fin = toNum($('final').value);
-    if (fin == null || !(fin > 0)) { $('final-msg').className = 'err'; $('final-msg').textContent = 'Укажи итоговый GMV за год.'; return; }
-    if (dec != null && !(dec >= 0)) { $('final-msg').className = 'err'; $('final-msg').textContent = 'GMV за декабрь — число.'; return; }
-    try { await D.saveGame({ december_gmv: dec, final_gmv: fin }); game = { december_gmv: dec, final_gmv: fin };
-      $('final-msg').className = 'ok'; $('final-msg').textContent = 'Сохранено'; render(); }
-    catch (err) { $('final-msg').className = 'err'; $('final-msg').textContent = 'Ошибка: ' + err.message; }
+    const fin = toNum($('final').value), day = toNum($('dayf').value);
+    const msg = $('final-msg');
+    if (fin == null && day == null) { msg.className = 'err'; msg.textContent = 'Заполни хотя бы одно поле.'; return; }
+    if ((fin != null && !(fin > 0)) || (day != null && !(day > 0))) { msg.className = 'err'; msg.textContent = 'Нужно положительное число.'; return; }
+    try { await D.saveGame({ day_gmv: day, final_gmv: fin }); game = { day_gmv: day, final_gmv: fin };
+      msg.className = 'ok'; msg.textContent = 'Сохранено'; render(); }
+    catch (err) { msg.className = 'err'; msg.textContent = 'Ошибка: ' + err.message; }
   });
   $('clear-final').addEventListener('click', async () => {
-    try { await D.saveGame({ december_gmv: null, final_gmv: null }); game = { december_gmv: null, final_gmv: null };
-      $('dec').value = ''; $('final').value = ''; $('final-msg').textContent = ''; render(); }
+    try { await D.saveGame({ day_gmv: null, final_gmv: null }); game = { day_gmv: null, final_gmv: null };
+      $('final').value = ''; $('dayf').value = ''; $('final-msg').textContent = ''; render(); }
     catch (err) { alert(err.message); }
   });
   $('refresh').addEventListener('click', load);
   $('csv').addEventListener('click', () => {
-    const rows = ranked();
     const esc = s => '"' + String(s).replace(/"/g, '""') + '"';
-    const lines = [['Место', 'Имя', 'Ставка, млрд ₽', 'Отклонение, млрд ₽', 'Время (МСК)'].join(';')];
-    rows.forEach((r, i) => lines.push([game.final_gmv == null ? '' : i + 1, esc(r.name), fmt(r.amount),
-      r.diff == null ? '' : fmt(r.diff), time(r.created_at)].join(';')));
+    const place = {}; NOMS.forEach(n => { const r = ranking(n); place[n.key] = {}; if (r) r.forEach((x, i) => place[n.key][x.id] = { p: i + 1, d: x.diff }); });
+    const lines = [['Имя', 'Ставка на год', 'Место (год)', 'Отклонение (год)', 'Ставка на 31.12', 'Место (31.12)', 'Отклонение (31.12)', 'Время (МСК)'].join(';')];
+    bets.forEach(b => {
+      const py = place.amount[b.id], pd = place.day_amount[b.id];
+      lines.push([esc(b.name), b.amount == null ? '' : fmt(b.amount), py ? py.p : '', py ? fmt(py.d) : '',
+        b.day_amount == null ? '' : fmt(b.day_amount), pd ? pd.p : '', pd ? fmt(pd.d) : '', time(b.created_at)].join(';'));
+    });
     const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gmv-bets.csv'; a.click();
   });
@@ -389,7 +401,9 @@ window.GMV_CONFIG = {
   $('seed').addEventListener('click', () => {
     const names = ['Мария Иванова', 'Игорь Ким', 'Дмитрий Соколов', 'Анна Петрова', 'Олег Смирнов', 'Света Орлова', 'Павел Белов'];
     const now = Date.now();
-    const demo = names.map((n, i) => ({ id: 'seed' + i + now, name: n, amount: Math.round((280 + Math.random() * 70) * 100) / 100,
+    const demo = names.map((n, i) => ({ id: 'seed' + i + now, name: n,
+      amount: i % 3 === 2 ? null : Math.round((280 + Math.random() * 70) * 100) / 100,
+      day_amount: i === 3 ? null : Math.round((0.8 + Math.random() * 0.6) * 100) / 100,
       device_id: 'seed' + i, created_at: new Date(now - (names.length - i) * 3600e3).toISOString() }));
     localStorage.setItem('gmv_demo_bets', JSON.stringify(JSON.parse(localStorage.getItem('gmv_demo_bets') || '[]').concat(demo)));
     load();
