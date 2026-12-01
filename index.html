@@ -75,10 +75,10 @@
     <div class="field">
       <label for="day">GMV за 31 декабря 2026</label>
       <div class="money">
-        <input id="day" name="day" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="day-hint">
-        <span class="unit">млрд ₽</span>
+        <input id="day" name="day" inputmode="decimal" autocomplete="off" placeholder="00,0" aria-describedby="day-hint">
+        <span class="unit">млн ₽</span>
       </div>
-      <p class="hint" id="day-hint">Формат X,YY — миллиарды рублей за один день.</p>
+      <p class="hint" id="day-hint">Формат XX,Y — миллионы рублей за один день.</p>
     </div>
     <button type="submit" id="submit">Сделать ставку</button>
     <p class="err" id="err" role="alert"></p>
@@ -253,14 +253,14 @@ window.GMV_CONFIG = {
     return id;
   }
 
-  const fmt = v => Number(v).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = (v, d = 2) => Number(v).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-  function betCard(label, v) {
+  function betCard(label, v, unit, dec) {
     const d = document.createElement('div'); d.className = 'bet' + (v == null ? ' empty' : '');
     const l = document.createElement('div'); l.className = 'l'; l.textContent = label;
     const n = document.createElement('div'); n.className = 'v';
     if (v == null) n.textContent = 'без ставки';
-    else { n.textContent = fmt(v) + ' '; const u = document.createElement('small'); u.textContent = 'млрд ₽'; n.appendChild(u); }
+    else { n.textContent = fmt(v, dec) + ' '; const u = document.createElement('small'); u.textContent = unit; n.appendChild(u); }
     d.append(l, n); return d;
   }
 
@@ -268,8 +268,8 @@ window.GMV_CONFIG = {
     $('form').hidden = true; $('closed').hidden = true; $('done').hidden = false;
     $('done-who').textContent = bet.name + ', ставка принята';
     $('done-bets').replaceChildren(
-      betCard('Итоговый GMV за 2026 год', bet.amount ?? null),
-      betCard('GMV за 31 декабря 2026', bet.dayAmount ?? null));
+      betCard('Итоговый GMV за 2026 год', bet.amount ?? null, 'млрд ₽', 2),
+      betCard('GMV за 31 декабря 2026', bet.dayAmount ?? null, 'млн ₽', 1));
     $('done-text').textContent = 'Результаты объявим ' + C.RESULTS_TEXT + '. Удачи!';
   }
 
@@ -281,8 +281,8 @@ window.GMV_CONFIG = {
     $('closed-text').textContent = 'Победителей объявим ' + C.RESULTS_TEXT + '.';
   }
 
-  // Маска: maxInt цифр до запятой и до двух после (год XXX,YY, день X,YY).
-  function mask(raw, maxInt) {
+  // Маска: maxInt цифр до запятой и maxFrac после (год XXX,YY млрд, день XX,Y млн).
+  function mask(raw, maxInt, maxFrac) {
     let s = raw.replace(/\./g, ',').replace(/[^\d,]/g, '');
     const i = s.indexOf(',');
     let intPart = i === -1 ? s : s.slice(0, i);
@@ -293,28 +293,29 @@ window.GMV_CONFIG = {
       if (frac === null) frac = intPart.slice(maxInt);
       intPart = intPart.slice(0, maxInt);
     }
-    if (frac !== null) frac = frac.slice(0, 2);
+    if (frac !== null) frac = frac.slice(0, maxFrac);
     return frac === null ? intPart : intPart + ',' + frac;
   }
-  function pad(input) {
+  // Дополняет дробную часть нулями до maxFrac знаков: 312 → 312,00; 45 → 45,0
+  function pad(input, maxFrac) {
     const v = input.value;
-    if (/^\d+$/.test(v)) input.value = v + ',00';
-    else if (/^\d+,\d$/.test(v)) input.value = v + '0';
-    else if (/^\d+,$/.test(v)) input.value = v + '00';
+    if (!/^\d+(,\d*)?$/.test(v)) return;
+    const [i, f = ''] = v.split(',');
+    input.value = i + ',' + (f + '0'.repeat(maxFrac)).slice(0, maxFrac);
   }
-  const fields = [ { el: $('amount'), maxInt: 3 }, { el: $('day'), maxInt: 1 } ];
-  fields.forEach(({ el, maxInt }) => {
+  const fields = [ { el: $('amount'), maxInt: 3, maxFrac: 2 }, { el: $('day'), maxInt: 2, maxFrac: 1 } ];
+  fields.forEach(({ el, maxInt, maxFrac }) => {
     el.addEventListener('input', () => {
-      const v = mask(el.value, maxInt);
+      const v = mask(el.value, maxInt, maxFrac);
       if (v !== el.value) el.value = v;
       $('err').textContent = '';
     });
-    el.addEventListener('blur', () => pad(el));
+    el.addEventListener('blur', () => pad(el, maxFrac));
   });
   $('name').addEventListener('input', () => { $('err').textContent = ''; });
 
-  function readBet(el, re, fmtText) {
-    pad(el);
+  function readBet(el, re, fmtText, maxFrac) {
+    pad(el, maxFrac);
     const v = el.value.trim();
     if (v === '') return { value: null };
     if (!re.test(v)) return { error: 'Введи ставку в формате ' + fmtText + '.' };
@@ -327,9 +328,9 @@ window.GMV_CONFIG = {
     e.preventDefault();
     const name = $('name').value.trim().replace(/\s+/g, ' ');
     if (name.length < 2) { $('err').textContent = 'Напиши имя и фамилию.'; $('name').focus(); return; }
-    const year = readBet($('amount'), /^\d{1,3},\d{2}$/, 'XXX,YY');
+    const year = readBet($('amount'), /^\d{1,3},\d{2}$/, 'XXX,YY', 2);
     if (year.error) { $('err').textContent = year.error; $('amount').focus(); return; }
-    const day = readBet($('day'), /^\d,\d{2}$/, 'X,YY');
+    const day = readBet($('day'), /^\d{1,2},\d$/, 'XX,Y', 1);
     if (day.error) { $('err').textContent = day.error; $('day').focus(); return; }
     if (year.value == null && day.value == null) { $('err').textContent = 'Сделай хотя бы одну ставку.'; $('amount').focus(); return; }
 
