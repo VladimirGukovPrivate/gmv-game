@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Админка · Угадай GMV</title>
+<style>
+  :root { --accent: #ff335f; --accent-dark: #d61f48; --accent-soft: #fff0f3; --ink: #17171a; --muted: #6b6b73;
+    --line: #e6e6ea; --bg: #f6f6f8; --ok: #1d8a5b; --ok-soft: #e7f6ee; --err: #c8243b; --gold: #b07a00; --gold-soft: #fff6dc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 14px; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .muted { color: var(--muted); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .stat .l { font-size: 12px; color: var(--muted); }
+  .stat .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  input { font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--line); outline: none; background: #fff; color: var(--ink); }
+  input:focus { border-color: var(--accent); }
+  button { font: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line);
+    background: #fff; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: #c9c9cf; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-dark); }
+  button.link { border: 0; background: none; padding: 4px 6px; color: var(--muted); font-weight: 500; }
+  button.link:hover { color: var(--ink); }
+  button.danger { color: var(--err); }
+  .row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .money { position: relative; display: inline-block; }
+  .money input { width: 170px; padding-right: 54px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .money span { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.place { width: 44px; font-weight: 700; color: var(--muted); }
+  tr.win td { background: var(--gold-soft); }
+  tr.win td.place { color: var(--gold); }
+  .name-input { width: 100%; padding: 6px 8px; font-size: 14px; }
+  .winner { display: flex; gap: 18px; align-items: center; background: var(--gold-soft); border: 1px solid #f1dd9d; }
+  .winner .medal { width: 56px; height: 56px; border-radius: 50%; background: #ffe9a8; display: grid; place-items: center; font-size: 26px; flex: none; }
+  .winner .n { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
+  .winner .d { color: #6b5a1f; margin-top: 2px; }
+  .ok { color: var(--ok); }
+  .err { color: var(--err); }
+  .login { max-width: 360px; margin: 10vh auto; }
+  .login input { width: 100%; margin-bottom: 10px; }
+  .login button { width: 100%; }
+  .banner { background: var(--accent-soft); color: var(--accent-dark); border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-size: 13px; }
+  .toolbar { display: flex; gap: 8px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hide-sm { display: none; } }
+</style>
+</head>
+<body>
+
+<section class="card login" id="login" hidden>
+  <h2>Вход в админку</h2>
+  <form id="login-form">
+    <input id="email" type="email" placeholder="email" autocomplete="username" required>
+    <input id="password" type="password" placeholder="пароль" autocomplete="current-password" required>
+    <button class="primary" type="submit">Войти</button>
+    <p class="err" id="login-err" role="alert"></p>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <header>
+    <div>
+      <h1 id="title">Угадай GMV · админка</h1>
+      <div class="muted" id="subtitle"></div>
+    </div>
+    <div class="toolbar">
+      <button id="refresh">Обновить</button>
+      <button id="csv">Скачать CSV</button>
+      <button id="logout" class="link">Выйти</button>
+    </div>
+  </header>
+
+  <div class="banner" id="demo" hidden>Демо-режим: ключи Supabase не заданы, данные хранятся только в этом браузере. <button class="link" id="seed">Добавить тестовые ставки</button></div>
+
+  <div class="stats">
+    <div class="stat"><div class="l">Ставок</div><div class="v" id="s-count">0</div></div>
+    <div class="stat"><div class="l">Медиана, млрд ₽</div><div class="v" id="s-median">—</div></div>
+    <div class="stat"><div class="l">Минимум, млрд ₽</div><div class="v" id="s-min">—</div></div>
+    <div class="stat"><div class="l">Максимум, млрд ₽</div><div class="v" id="s-max">—</div></div>
+  </div>
+
+  <section class="card">
+    <h2>Итоги года</h2>
+    <form class="row" id="final-form">
+      <div>
+        <label for="dec">GMV за декабрь</label>
+        <div class="money"><input id="dec" inputmode="decimal" placeholder="00,00"><span>млрд ₽</span></div>
+      </div>
+      <div>
+        <label for="final">Итоговый GMV за год</label>
+        <div class="money"><input id="final" inputmode="decimal" placeholder="000,00"><span>млрд ₽</span></div>
+      </div>
+      <button class="primary" type="submit">Сохранить и определить победителя</button>
+      <button type="button" class="link" id="clear-final">Сбросить итог</button>
+      <span id="final-msg" class="muted"></span>
+    </form>
+  </section>
+
+  <section class="card winner" id="winner" hidden>
+    <div class="medal" aria-hidden="true">🏆</div>
+    <div>
+      <div class="muted" style="color:#6b5a1f">Победитель</div>
+      <div class="n" id="w-name"></div>
+      <div class="d" id="w-detail"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 id="table-title">Ставки</h2>
+    <table>
+      <thead><tr id="thead"></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <p class="muted" id="empty" hidden>Пока нет ни одной ставки.</p>
+  </section>
+</main>
+
+<script>
+// Настройки игры. Заполните SUPABASE_URL и SUPABASE_ANON_KEY из Supabase → Project Settings → API.
+// Пока они пустые, страницы работают в демо-режиме: ставки хранятся только в этом браузере.
+window.GMV_CONFIG = {
+  SUPABASE_URL: 'https://hniyakjkqbexofvlzlsa.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_7YWgARVhpYSaRawUeHOcCw_4Lb3LCI6',
+
+  YEAR: 2026,
+  // До какого момента принимаются ставки (то же время стоит в setup.sql).
+  BETS_CLOSE_AT: '2026-12-31T23:59:59+03:00',
+  // Когда объявим победителя — только для текста на странице.
+  RESULTS_TEXT: 'в первую неделю января',
+};
+</script>
+<script>
+// Слой данных: Supabase, либо демо-режим в localStorage, если ключи не заданы.
+(function () {
+  const C = window.GMV_CONFIG;
+  const DEMO = !C.SUPABASE_URL || !C.SUPABASE_ANON_KEY;
+  let sb = null;
+
+  function loadSupabase() {
+    if (DEMO) return Promise.resolve(null);
+    if (sb) return Promise.resolve(sb);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+      s.onload = () => {
+        sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+        resolve(sb);
+      };
+      s.onerror = () => reject(new Error('Не удалось загрузить библиотеку Supabase'));
+      document.head.appendChild(s);
+    });
+  }
+
+  // ---- демо-хранилище ----
+  const K_BETS = 'gmv_demo_bets', K_GAME = 'gmv_demo_game';
+  const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+
+  function fail(error) {
+    const msg = error && error.message ? error.message : String(error);
+    throw new Error(msg);
+  }
+
+  window.GMV_DATA = {
+    DEMO,
+
+    async placeBet({ name, amount, deviceId }) {
+      if (new Date() > new Date(C.BETS_CLOSE_AT)) throw new Error('closed');
+      if (DEMO) {
+        const bets = read(K_BETS, []);
+        if (bets.some(b => b.device_id === deviceId)) throw new Error('duplicate');
+        bets.push({ id: uid(), name, amount, device_id: deviceId, created_at: new Date().toISOString() });
+        write(K_BETS, bets);
+        return;
+      }
+      const c = await loadSupabase();
+      const { error } = await c.from('gmv_bets').insert({ name, amount, device_id: deviceId });
+      if (error) {
+        if (error.code === '23505') throw new Error('duplicate');
+        if (error.code === '42501') throw new Error('closed');
+        fail(error);
+      }
+    },
+
+    async getSession() {
+      if (DEMO) return { demo: true };
+      const c = await loadSupabase();
+      const { data } = await c.auth.getSession();
+      return data.session;
+    },
+    async signIn(email, password) {
+      if (DEMO) return;
+      const c = await loadSupabase();
+      const { error } = await c.auth.signInWithPassword({ email, password });
+      if (error) fail(error);
+    },
+    async signOut() {
+      if (DEMO) return;
+      const c = await loadSupabase();
+      await c.auth.signOut();
+    },
+
+    async listBets() {
+      if (DEMO) return read(K_BETS, []);
+      const c = await loadSupabase();
+      const { data, error } = await c.from('gmv_bets').select('*').order('created_at', { ascending: true });
+      if (error) fail(error);
+      return data;
+    },
+    async updateName(id, name) {
+      if (DEMO) {
+        const bets = read(K_BETS, []);
+        const b = bets.find(x => x.id === id); if (b) b.name = name;
+        write(K_BETS, bets); return;
+      }
+      const c = await loadSupabase();
+      const { error } = await c.from('gmv_bets').update({ name }).eq('id', id);
+      if (error) fail(error);
+    },
+    async deleteBet(id) {
+      if (DEMO) { write(K_BETS, read(K_BETS, []).filter(x => x.id !== id)); return; }
+      const c = await loadSupabase();
+      const { error } = await c.from('gmv_bets').delete().eq('id', id);
+      if (error) fail(error);
+    },
+    async getGame() {
+      if (DEMO) return read(K_GAME, { december_gmv: null, final_gmv: null });
+      const c = await loadSupabase();
+      const { data, error } = await c.from('gmv_game').select('*').eq('id', 1).maybeSingle();
+      if (error) fail(error);
+      return data || { december_gmv: null, final_gmv: null };
+    },
+    async saveGame({ december_gmv, final_gmv }) {
+      if (DEMO) { write(K_GAME, { december_gmv, final_gmv }); return; }
+      const c = await loadSupabase();
+      const { error } = await c.from('gmv_game')
+        .update({ december_gmv, final_gmv, updated_at: new Date().toISOString() }).eq('id', 1);
+      if (error) fail(error);
+    },
+  };
+})();
+</script>
+<script>
+(function () {
+  const C = window.GMV_CONFIG, D = window.GMV_DATA;
+  const $ = id => document.getElementById(id);
+  let bets = [], game = { december_gmv: null, final_gmv: null };
+
+  const fmt = v => v == null ? '—' : Number(v).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const toNum = s => { const t = String(s).trim().replace(/\s/g, '').replace(',', '.'); return t === '' ? null : Number(t); };
+  const time = iso => new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' });
+  const td = (text, cls) => { const el = document.createElement('td'); if (cls) el.className = cls; el.textContent = text; return el; };
+
+  $('title').textContent = 'Угадай GMV ' + C.YEAR + ' · админка';
+  $('subtitle').textContent = 'Ставки до ' + new Date(C.BETS_CLOSE_AT).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' }) + ' МСК';
+  if (D.DEMO) { $('demo').hidden = false; $('logout').hidden = true; }
+
+  function ranked() {
+    const f = game.final_gmv == null ? null : Number(game.final_gmv);
+    const rows = bets.map(b => ({ ...b, amount: Number(b.amount), diff: f == null ? null : Math.abs(Number(b.amount) - f) }));
+    if (f == null) return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    // ближе к итогу — выше; при равенстве (до копейки) выше тот, кто поставил раньше
+    return rows.sort((a, b) => (Math.round(a.diff * 100) - Math.round(b.diff * 100)) || (new Date(a.created_at) - new Date(b.created_at)));
+  }
+
+  function renderStats() {
+    const xs = bets.map(b => Number(b.amount)).sort((a, b) => a - b);
+    $('s-count').textContent = xs.length;
+    if (!xs.length) { ['s-median', 's-min', 's-max'].forEach(id => $(id).textContent = '—'); return; }
+    const m = xs.length % 2 ? xs[(xs.length - 1) / 2] : (xs[xs.length / 2 - 1] + xs[xs.length / 2]) / 2;
+    $('s-median').textContent = fmt(m); $('s-min').textContent = fmt(xs[0]); $('s-max').textContent = fmt(xs[xs.length - 1]);
+  }
+
+  function render() {
+    renderStats();
+    const hasFinal = game.final_gmv != null;
+    const rows = ranked();
+    const head = hasFinal
+      ? ['Место', 'Имя', 'Ставка, млрд ₽', 'Отклонение, млрд ₽', 'Отклонение, %', 'Когда', '']
+      : ['Имя', 'Ставка, млрд ₽', 'Когда', ''];
+    const thead = $('thead'); thead.replaceChildren();
+    head.forEach((h, i) => { const th = document.createElement('th'); th.textContent = h;
+      if (/млрд|%/.test(h)) th.className = 'num'; if (h === 'Когда') th.classList.add('hide-sm'); thead.appendChild(th); });
+    $('table-title').textContent = hasFinal ? 'Рейтинг' : 'Ставки (новые сверху)';
+
+    const tbody = $('tbody'); tbody.replaceChildren();
+    $('empty').hidden = rows.length > 0;
+    rows.forEach((b, i) => {
+      const tr = document.createElement('tr');
+      if (hasFinal && i === 0) tr.className = 'win';
+      if (hasFinal) tr.appendChild(td(String(i + 1), 'place'));
+
+      const nameTd = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.className = 'name-input'; inp.value = b.name; inp.maxLength = 60; inp.setAttribute('aria-label', 'Имя');
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = b.name; inp.blur(); } });
+      inp.addEventListener('change', async () => {
+        const v = inp.value.trim().replace(/\s+/g, ' ');
+        if (!v) { inp.value = b.name; return; }
+        try { await D.updateName(b.id, v); const src = bets.find(x => x.id === b.id); if (src) src.name = v; b.name = v;
+          inp.style.borderColor = 'var(--ok)'; setTimeout(() => inp.style.borderColor = '', 900); if (hasFinal && i === 0) renderWinner(); }
+        catch (err) { inp.value = b.name; alert('Не сохранилось: ' + err.message); }
+      });
+      nameTd.appendChild(inp); tr.appendChild(nameTd);
+
+      tr.appendChild(td(fmt(b.amount), 'num'));
+      if (hasFinal) {
+        const sign = b.amount > game.final_gmv ? '+' : b.amount < game.final_gmv ? '−' : '';
+        tr.appendChild(td(sign + fmt(b.diff), 'num'));
+        tr.appendChild(td((b.diff / game.final_gmv * 100).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%', 'num'));
+      }
+      tr.appendChild(td(time(b.created_at), 'num hide-sm'));
+
+      const act = document.createElement('td'); act.className = 'num';
+      const del = document.createElement('button'); del.className = 'link danger'; del.textContent = 'Удалить';
+      let armed = false;
+      del.addEventListener('click', async () => {
+        if (!armed) { armed = true; del.textContent = 'Точно удалить?'; setTimeout(() => { armed = false; del.textContent = 'Удалить'; }, 3000); return; }
+        try { await D.deleteBet(b.id); bets = bets.filter(x => x.id !== b.id); render(); } catch (err) { alert('Не удалилось: ' + err.message); }
+      });
+      act.appendChild(del); tr.appendChild(act);
+      tbody.appendChild(tr);
+    });
+    renderWinner();
+  }
+
+  function renderWinner() {
+    const rows = ranked();
+    if (game.final_gmv == null || !rows.length) { $('winner').hidden = true; return; }
+    const w = rows[0];
+    $('winner').hidden = false;
+    $('w-name').textContent = w.name;
+    let d = 'Ставка ' + fmt(w.amount) + ' млрд ₽ при итоге ' + fmt(game.final_gmv) + ' млрд ₽. Отклонение ' + fmt(w.diff) + ' млрд ₽.';
+    const ties = rows.filter(r => Math.round(r.diff * 100) === Math.round(w.diff * 100)).length - 1;
+    if (ties > 0) d += ' Такое же отклонение ещё у ' + ties + ' чел., победил тот, кто поставил раньше.';
+    $('w-detail').textContent = d;
+  }
+
+  async function load() {
+    try {
+      [bets, game] = await Promise.all([D.listBets(), D.getGame()]);
+      $('dec').value = game.december_gmv == null ? '' : fmt(game.december_gmv).replace(/\s/g, '');
+      $('final').value = game.final_gmv == null ? '' : fmt(game.final_gmv).replace(/\s/g, '');
+      render();
+    } catch (err) { alert('Не удалось загрузить данные: ' + err.message); }
+  }
+
+  $('final-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const dec = toNum($('dec').value), fin = toNum($('final').value);
+    if (fin == null || !(fin > 0)) { $('final-msg').className = 'err'; $('final-msg').textContent = 'Укажи итоговый GMV за год.'; return; }
+    if (dec != null && !(dec >= 0)) { $('final-msg').className = 'err'; $('final-msg').textContent = 'GMV за декабрь — число.'; return; }
+    try { await D.saveGame({ december_gmv: dec, final_gmv: fin }); game = { december_gmv: dec, final_gmv: fin };
+      $('final-msg').className = 'ok'; $('final-msg').textContent = 'Сохранено'; render(); }
+    catch (err) { $('final-msg').className = 'err'; $('final-msg').textContent = 'Ошибка: ' + err.message; }
+  });
+  $('clear-final').addEventListener('click', async () => {
+    try { await D.saveGame({ december_gmv: null, final_gmv: null }); game = { december_gmv: null, final_gmv: null };
+      $('dec').value = ''; $('final').value = ''; $('final-msg').textContent = ''; render(); }
+    catch (err) { alert(err.message); }
+  });
+  $('refresh').addEventListener('click', load);
+  $('csv').addEventListener('click', () => {
+    const rows = ranked();
+    const esc = s => '"' + String(s).replace(/"/g, '""') + '"';
+    const lines = [['Место', 'Имя', 'Ставка, млрд ₽', 'Отклонение, млрд ₽', 'Время (МСК)'].join(';')];
+    rows.forEach((r, i) => lines.push([game.final_gmv == null ? '' : i + 1, esc(r.name), fmt(r.amount),
+      r.diff == null ? '' : fmt(r.diff), time(r.created_at)].join(';')));
+    const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gmv-bets.csv'; a.click();
+  });
+  $('logout').addEventListener('click', async () => { await D.signOut(); location.reload(); });
+  $('seed').addEventListener('click', () => {
+    const names = ['Мария Иванова', 'Игорь Ким', 'Дмитрий Соколов', 'Анна Петрова', 'Олег Смирнов', 'Света Орлова', 'Павел Белов'];
+    const now = Date.now();
+    const demo = names.map((n, i) => ({ id: 'seed' + i + now, name: n, amount: Math.round((280 + Math.random() * 70) * 100) / 100,
+      device_id: 'seed' + i, created_at: new Date(now - (names.length - i) * 3600e3).toISOString() }));
+    localStorage.setItem('gmv_demo_bets', JSON.stringify(JSON.parse(localStorage.getItem('gmv_demo_bets') || '[]').concat(demo)));
+    load();
+  });
+
+  $('login-form').addEventListener('submit', async e => {
+    e.preventDefault(); $('login-err').textContent = '';
+    try { await D.signIn($('email').value.trim(), $('password').value); start(); }
+    catch (err) { $('login-err').textContent = 'Не получилось войти: ' + err.message; }
+  });
+
+  async function start() {
+    const s = await D.getSession();
+    if (!s) { $('login').hidden = false; $('app').hidden = true; return; }
+    $('login').hidden = true; $('app').hidden = false; load();
+  }
+  start();
+})();
+</script>
+</body>
+</html>
