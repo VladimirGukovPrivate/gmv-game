@@ -45,6 +45,7 @@
   tr.win td { background: var(--gold-soft); }
   tr.win td.place { color: var(--gold); }
   .name-input { width: 100%; padding: 6px 8px; font-size: 14px; }
+  .day-input { width: 96px; padding: 6px 8px; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
   .winner { display: flex; gap: 18px; align-items: center; background: var(--gold-soft); border: 1px solid #f1dd9d; }
   .winner .medal { width: 56px; height: 56px; border-radius: 50%; background: #ffe9a8; display: grid; place-items: center; font-size: 26px; flex: none; }
   .winner .n { font-size: 24px; font-weight: 800; letter-spacing: -0.01em; }
@@ -107,7 +108,7 @@
       </div>
       <div>
         <label for="dayf">GMV за 31 декабря</label>
-        <div class="money"><input id="dayf" inputmode="decimal" placeholder="00,0"><span>млн ₽</span></div>
+        <div class="money"><input id="dayf" inputmode="decimal" placeholder="000,00"><span>млн ₽</span></div>
       </div>
       <button class="primary" type="submit">Сохранить и определить победителей</button>
       <button type="button" class="link" id="clear-final">Сбросить итоги</button>
@@ -120,7 +121,7 @@
   <div class="rankings" id="rankings"></div>
 
   <section class="card">
-    <h2>Все ставки <span class="muted" style="font-weight:400">(новые сверху, имя можно исправить)</span></h2>
+    <h2>Все ставки <span class="muted" style="font-weight:400">(новые сверху; имя и ставку на 31.12 можно исправить)</span></h2>
     <table>
       <thead><tr><th>Имя</th><th class="num">Год, млрд ₽</th><th class="num">31.12, млн ₽</th><th class="num hide-sm">Когда</th><th></th></tr></thead>
       <tbody id="tbody"></tbody>
@@ -232,6 +233,16 @@ window.GMV_CONFIG = {
       const { error } = await c.from('gmv_bets').update({ name }).eq('id', id);
       if (error) fail(error);
     },
+    async updateDay(id, day_amount) {
+      if (DEMO) {
+        const bets = read(K_BETS, []);
+        const b = bets.find(x => x.id === id); if (b) b.day_amount = day_amount;
+        write(K_BETS, bets); return;
+      }
+      const c = await loadSupabase();
+      const { error } = await c.from('gmv_bets').update({ day_amount }).eq('id', id);
+      if (error) fail(error);
+    },
     async deleteBet(id) {
       if (DEMO) { write(K_BETS, read(K_BETS, []).filter(x => x.id !== id)); return; }
       const c = await loadSupabase();
@@ -262,7 +273,7 @@ window.GMV_CONFIG = {
   let bets = [], game = { day_gmv: null, final_gmv: null };
   const NOMS = [
     { key: 'amount', fact: 'final_gmv', title: 'Итоговый GMV за 2026 год', short: 'Год', unit: 'млрд ₽', dec: 2 },
-    { key: 'day_amount', fact: 'day_gmv', title: 'GMV за 31 декабря', short: '31.12', unit: 'млн ₽', dec: 1 },
+    { key: 'day_amount', fact: 'day_gmv', title: 'GMV за 31 декабря', short: '31.12', unit: 'млн ₽', dec: 2 },
   ];
 
   const fmt = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -290,7 +301,7 @@ window.GMV_CONFIG = {
     $('s-count').textContent = bets.length;
     $('s-split').textContent = ys.length + ' / ' + ds.length;
     $('s-med-year').textContent = fmt(median(ys));
-    $('s-med-day').textContent = fmt(median(ds), 1);
+    $('s-med-day').textContent = fmt(median(ds));
   }
 
   function renderResults() {
@@ -347,7 +358,22 @@ window.GMV_CONFIG = {
         catch (err) { inp.value = b.name; alert('Не сохранилось: ' + err.message); }
       });
       nameTd.append(inp); tr.append(nameTd);
-      tr.append(el('td', 'num', fmt(b.amount)), el('td', 'num', fmt(b.day_amount, 1)), el('td', 'num hide-sm', time(b.created_at)));
+      tr.append(el('td', 'num', fmt(b.amount)));
+      const dayTd = el('td', 'num');
+      const dinp = el('input', 'day-input'); dinp.value = b.day_amount == null ? '' : fmt(b.day_amount).replace(/\s/g, '');
+      dinp.placeholder = '—'; dinp.inputMode = 'decimal'; dinp.setAttribute('aria-label', 'Ставка на 31.12, млн ₽');
+      dinp.addEventListener('keydown', e => { if (e.key === 'Enter') dinp.blur(); if (e.key === 'Escape') { dinp.value = b.day_amount == null ? '' : fmt(b.day_amount).replace(/\s/g, ''); dinp.blur(); } });
+      dinp.addEventListener('change', async () => {
+        const old = b.day_amount == null ? '' : fmt(b.day_amount).replace(/\s/g, '');
+        const raw = dinp.value.trim();
+        const v = raw === '' ? null : Math.round(toNum(raw) * 100) / 100;
+        if (v != null && !(v > 0 && v < 1000)) { dinp.value = old; alert('Ставка на 31.12 — число от 0,01 до 999,99 млн ₽.'); return; }
+        if (v == null && b.amount == null) { dinp.value = old; alert('У игрока должна остаться хотя бы одна ставка.'); return; }
+        try { await D.updateDay(b.id, v); b.day_amount = v; dinp.value = v == null ? '' : fmt(v).replace(/\s/g, '');
+          dinp.style.borderColor = 'var(--ok)'; setTimeout(() => dinp.style.borderColor = '', 900); renderStats(); renderResults(); }
+        catch (err) { dinp.value = old; alert('Не сохранилось: ' + err.message); }
+      });
+      dayTd.append(dinp); tr.append(dayTd, el('td', 'num hide-sm', time(b.created_at)));
       const act = el('td', 'num'); const del = el('button', 'link danger', 'Удалить');
       let armed = false;
       del.addEventListener('click', async () => {
@@ -364,7 +390,7 @@ window.GMV_CONFIG = {
     try {
       [bets, game] = await Promise.all([D.listBets(), D.getGame()]);
       $('final').value = game.final_gmv == null ? '' : fmt(game.final_gmv).replace(/\s/g, '');
-      $('dayf').value = game.day_gmv == null ? '' : fmt(game.day_gmv, 1).replace(/\s/g, '');
+      $('dayf').value = game.day_gmv == null ? '' : fmt(game.day_gmv).replace(/\s/g, '');
       render();
     } catch (err) { alert('Не удалось загрузить данные: ' + err.message); }
   }
@@ -392,7 +418,7 @@ window.GMV_CONFIG = {
     bets.forEach(b => {
       const py = place.amount[b.id], pd = place.day_amount[b.id];
       lines.push([esc(b.name), b.amount == null ? '' : fmt(b.amount), py ? py.p : '', py ? fmt(py.d) : '',
-        b.day_amount == null ? '' : fmt(b.day_amount, 1), pd ? pd.p : '', pd ? fmt(pd.d, 1) : '', time(b.created_at)].join(';'));
+        b.day_amount == null ? '' : fmt(b.day_amount), pd ? pd.p : '', pd ? fmt(pd.d) : '', time(b.created_at)].join(';'));
     });
     const blob = new Blob([String.fromCharCode(0xFEFF) + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'gmv-bets.csv'; a.click();
@@ -403,7 +429,7 @@ window.GMV_CONFIG = {
     const now = Date.now();
     const demo = names.map((n, i) => ({ id: 'seed' + i + now, name: n,
       amount: i % 3 === 2 ? null : Math.round((280 + Math.random() * 70) * 100) / 100,
-      day_amount: i === 3 ? null : Math.round((70 + Math.random() * 25) * 10) / 10,
+      day_amount: i === 3 ? null : Math.round((700 + Math.random() * 250) * 100) / 100,
       device_id: 'seed' + i, created_at: new Date(now - (names.length - i) * 3600e3).toISOString() }));
     localStorage.setItem('gmv_demo_bets', JSON.stringify(JSON.parse(localStorage.getItem('gmv_demo_bets') || '[]').concat(demo)));
     load();
