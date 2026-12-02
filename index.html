@@ -75,10 +75,10 @@
     <div class="field">
       <label for="day">GMV за 31 декабря 2026</label>
       <div class="money">
-        <input id="day" name="day" inputmode="decimal" autocomplete="off" placeholder="00,0" aria-describedby="day-hint">
+        <input id="day" name="day" inputmode="decimal" autocomplete="off" placeholder="000,00" aria-describedby="day-hint">
         <span class="unit">млн ₽</span>
       </div>
-      <p class="hint" id="day-hint">Формат XX,Y — миллионы рублей за один день.</p>
+      <p class="hint" id="day-hint">Формат XXX,YY — миллионы рублей за один день.</p>
     </div>
     <button type="submit" id="submit">Сделать ставку</button>
     <p class="err" id="err" role="alert"></p>
@@ -208,6 +208,16 @@ window.GMV_CONFIG = {
       const { error } = await c.from('gmv_bets').update({ name }).eq('id', id);
       if (error) fail(error);
     },
+    async updateDay(id, day_amount) {
+      if (DEMO) {
+        const bets = read(K_BETS, []);
+        const b = bets.find(x => x.id === id); if (b) b.day_amount = day_amount;
+        write(K_BETS, bets); return;
+      }
+      const c = await loadSupabase();
+      const { error } = await c.from('gmv_bets').update({ day_amount }).eq('id', id);
+      if (error) fail(error);
+    },
     async deleteBet(id) {
       if (DEMO) { write(K_BETS, read(K_BETS, []).filter(x => x.id !== id)); return; }
       const c = await loadSupabase();
@@ -269,7 +279,7 @@ window.GMV_CONFIG = {
     $('done-who').textContent = bet.name + ', ставка принята';
     $('done-bets').replaceChildren(
       betCard('Итоговый GMV за 2026 год', bet.amount ?? null, 'млрд ₽', 2),
-      betCard('GMV за 31 декабря 2026', bet.dayAmount ?? null, 'млн ₽', 1));
+      betCard('GMV за 31 декабря 2026', bet.dayAmount ?? null, 'млн ₽', 2));
     $('done-text').textContent = 'Результаты объявим ' + C.RESULTS_TEXT + '. Удачи!';
   }
 
@@ -281,7 +291,7 @@ window.GMV_CONFIG = {
     $('closed-text').textContent = 'Победителей объявим ' + C.RESULTS_TEXT + '.';
   }
 
-  // Маска: maxInt цифр до запятой и maxFrac после (год XXX,YY млрд, день XX,Y млн).
+  // Маска: maxInt цифр до запятой и maxFrac после (год XXX,YY млрд, день XXX,YY млн).
   function mask(raw, maxInt, maxFrac) {
     let s = raw.replace(/\./g, ',').replace(/[^\d,]/g, '');
     const i = s.indexOf(',');
@@ -296,14 +306,14 @@ window.GMV_CONFIG = {
     if (frac !== null) frac = frac.slice(0, maxFrac);
     return frac === null ? intPart : intPart + ',' + frac;
   }
-  // Дополняет дробную часть нулями до maxFrac знаков: 312 → 312,00; 45 → 45,0
+  // Дополняет дробную часть нулями до maxFrac знаков: 312 → 312,00
   function pad(input, maxFrac) {
     const v = input.value;
     if (!/^\d+(,\d*)?$/.test(v)) return;
     const [i, f = ''] = v.split(',');
     input.value = i + ',' + (f + '0'.repeat(maxFrac)).slice(0, maxFrac);
   }
-  const fields = [ { el: $('amount'), maxInt: 3, maxFrac: 2 }, { el: $('day'), maxInt: 2, maxFrac: 1 } ];
+  const fields = [ { el: $('amount'), maxInt: 3, maxFrac: 2 }, { el: $('day'), maxInt: 3, maxFrac: 2 } ];
   fields.forEach(({ el, maxInt, maxFrac }) => {
     el.addEventListener('input', () => {
       const v = mask(el.value, maxInt, maxFrac);
@@ -330,7 +340,7 @@ window.GMV_CONFIG = {
     if (name.length < 2) { $('err').textContent = 'Напиши имя и фамилию.'; $('name').focus(); return; }
     const year = readBet($('amount'), /^\d{1,3},\d{2}$/, 'XXX,YY', 2);
     if (year.error) { $('err').textContent = year.error; $('amount').focus(); return; }
-    const day = readBet($('day'), /^\d{1,2},\d$/, 'XX,Y', 1);
+    const day = readBet($('day'), /^\d{1,3},\d{2}$/, 'XXX,YY', 2);
     if (day.error) { $('err').textContent = day.error; $('day').focus(); return; }
     if (year.value == null && day.value == null) { $('err').textContent = 'Сделай хотя бы одну ставку.'; $('amount').focus(); return; }
 
